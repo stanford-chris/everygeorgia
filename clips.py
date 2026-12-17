@@ -1039,6 +1039,99 @@ def _settle_bottom(pi, x0, x1, y1, text_h, cap, strip):
     return y1
 
 
+# _columns_picture(): the story's column with its neighbours kept WHOLE, from
+# the dateline row down. His call, 17 December 2026 ("Build B"), on five held
+# crops he found too tight (Atlanta Georgian 6 December 1909, Cordele Dispatch
+# 14 December 1925, Augusta Herald 13 January 1916 and 11 June 1909): a column
+# plus a margin sliced the next column's headlines in half. Chosen over a wider
+# margin (which still slices) and over the top of the page at full width.
+# Used by the article lane, and by the headline lane where no spread is found.
+# ⚠️ A column edge is a gutter clear (or ruled) down every row the crop shows,
+# so a headline or picture set across two columns joins them into one.
+COLS_MIN_DEPTH = 0.28    # the crop runs at least this much of the page deep
+COLS_MAX_WIDTH = 0.75    # neighbours are dropped beyond this much of the width
+
+
+def _columns_picture(pi, coords, box, bottom, floor, page_seq):
+    """OCR-space (x, y, w, h) of `box`'s column and up to two whole neighbours
+    (one each side, or two on one side at the page's edge), from the dateline
+    row to at least `bottom`; None when no neighbour column can be told apart,
+    and the caller crops as before."""
+    H = coords["height"]
+    med = nameplate.page_median_height(coords["words"]) or 1
+    per = pi.page.scale * pi.scale
+    text_h = med * per
+    words = [(w[0] * per, w[1] * per, w[2] * per, w[3] * per, w[4]) for w in coords["words"]]
+    bx, by, bw = box[0] * per, box[1] * per, box[2] * per
+    floor_s = int(floor * per) if (page_seq == 1 and floor) else 0
+    top_s = max(floor_s, int(by - pi.h * LOOSE_H))
+    fl, fr = pi.film_edges()
+    cap = min(pi.h, int(top_s + SPREAD_MAX_FRAC * H * per))
+    y1 = min(cap, max(int(bottom * per), int(top_s + COLS_MIN_DEPTH * H * per)))
+    cols = pi.col_dark_in(int(by), max(int(by) + 1, y1))
+    min_col = pi.w * SPREAD_MIN_COL
+    # display lines below the story's top, words joined across word gaps: a
+    # headline set over two columns ("MURDER MYSTERY BAFFLES", Augusta Daily
+    # Herald, 11 June 1909) leaves the rule below it solid enough to pass for
+    # a column edge all the way down, and the crop cut it mid-word
+    spans = []
+    for w in sorted((w for w in words if w[3] > SPREAD_DISPLAY * text_h and by <= w[1] < y1),
+                    key=lambda w: (round((w[1] + w[3] / 2) / w[3]), w[0])):
+        cy = w[1] + w[3] / 2
+        if spans and abs(cy - spans[-1][2]) <= 0.4 * w[3] and 0 <= w[0] - spans[-1][1] <= w[3]:
+            spans[-1] = (spans[-1][0], w[0] + w[2], cy)
+        else:
+            spans.append((w[0], w[0] + w[2], cy))
+    edges = [fl]
+    for g0, g1 in pi.gutters():
+        x = (g0 + g1) // 2
+        seg = cols[g0:g1] or [0.5]
+        if x - edges[-1] >= min_col and fr - x >= min_col \
+                and (min(seg) <= COLUMN_CLEAR or max(seg) >= COLUMN_RULE) \
+                and not any(a + text_h < x < b - text_h for a, b, _ in spans):
+            edges.append(x)
+    edges.append(fr)
+    n = len(edges) - 1
+    i = next((k for k in range(n) if edges[k] <= bx + bw / 2 < edges[k + 1]), None)
+    if i is None or n < 2:
+        return None
+    a = max(0, min(i - 1, n - 3))
+    b = min(n, a + 3)
+    while b - a > 2 and edges[b] - edges[a] > pi.w * COLS_MAX_WIDTH:
+        if a < i and (b - 1 == i or edges[a + 1] - edges[a] >= edges[b] - edges[b - 1]):
+            a += 1
+        else:
+            b -= 1
+    x0, x1 = edges[a], edges[b]
+    if x1 - x0 > pi.w * COLS_MAX_WIDTH:
+        return None
+    # the dateline row over the story, as the headline spread takes it
+    if page_seq == 1:
+        above = [w for w in words if x0 <= w[0] + w[2] / 2 < x1 and w[3] <= SPREAD_BODY_H * text_h * 1.5
+                 and by - 8 * text_h <= w[1] + w[3] < by and w[1] >= floor_s]
+        if above:
+            top_s = max(floor_s, int(min(w[1] for w in above) - text_h))
+    # ⚠️ _settle_bottom reads tightly leaded small type as one tall stack,
+    # runs to the cap and then climbs the whole page back (Augusta Herald, 13
+    # January 1916: 730 px to 233). A bottom it lifts far is not taken: a crop
+    # of the top of a page may end through body type (_no_cut keeps display).
+    settled = _settle_bottom(pi, x0, x1, y1, text_h, cap, int(min_col))
+    if settled >= y1 - 8 * text_h:
+        y1 = settled
+    else:
+        y1 = _no_cut((x0, top_s, x1, y1), words, SPREAD_BODY_H * text_h, max_y1=cap)[3]
+    if y1 <= by:
+        return None
+    return pi.to_ocr((x0, top_s, x1 - x0, y1 - top_s))
+
+
+def _front_floor(coords, page_seq):
+    if page_seq != 1:
+        return 0
+    np_box = nameplate.nameplate_box(coords["words"], coords["width"], coords["height"])
+    return np_box[1] + np_box[3] if np_box else 0
+
+
 def _headline_spread(pi, coords, box, inside, floor, page_seq):
     """The headline's column and the one beside it (or, under a banner, every
     column the banner spans), from the dateline row on a front page down to
@@ -1141,6 +1234,12 @@ def _headline_spread(pi, coords, box, inside, floor, page_seq):
                      and sy - 8 * text_h <= w[1] + w[3] < sy and w[1] >= floor_s]
             if above:
                 top_s = max(floor_s, int(min(w[1] for w in above) - text_h))
+        # ⚠️ 17 December 2026, his call: under a banner the crop starts at the
+        # head of the page, masthead included. From the dateline row the
+        # Atlanta Georgian of 28 September 1916 lost its masthead, date and
+        # top banner.
+        if nb is None and page_seq == 1:
+            top_s = 0
         top = int(top_s / per)
         under = box[1] + box[3]
         if nb is None:
@@ -1180,6 +1279,8 @@ def _headline_spread(pi, coords, box, inside, floor, page_seq):
             x0 = max(x0, int(min(w[0] for w in span)) - pad)
             x1 = min(x1, int(max(w[0] + w[2] for w in span)) + pad)
         cap = top_s + SPREAD_MAX_FRAC * H * per
+        if nb is None:
+            bot_s = min(bot_s, cap)      # the masthead may take the story lines
         # a word whose middle is inside the crop is never cut at a side: the
         # measured column edge can fall inside the real one ("from al",
         # Cordele Dispatch, 26 April 1918). Middles only, so this cannot creep
@@ -1579,7 +1680,14 @@ def clip_headline(lccn, date, ed=1, seq=None, log=print):
                                           nameplate.words_in(c["words"], spread), c["words"], True)
             image_box, data = _fetch(page, spread, width=SPREAD_WIDTH)
         else:
-            image_box, data = _fetch(page, _loosen(box, c, LOOSE_W, LOOSE_H))
+            floor = _front_floor(c, page.seq)
+            spread = _columns_picture(rules.PageInk(page), c, box, box[1] + box[3], floor, page.seq)
+            if spread:
+                verdict, page_hits = _verdict("headline", lccn, date,
+                                              nameplate.words_in(c["words"], spread), c["words"], True)
+                image_box, data = _fetch(page, spread, width=SPREAD_WIDTH)
+            else:
+                image_box, data = _fetch(page, _loosen(box, c, LOOSE_W, LOOSE_H))
     if hits:
         verdict = _review(verdict, f"the transcribed headline carries {sorted(hits)}")
     if spread:
@@ -1924,7 +2032,13 @@ def clip_article(lccn, date, ed=1, seq=None, log=print):
     words = transcribe.transcribe(tight, date[:4], log=log)
     if not words:
         raise npc.Refused("article could not be transcribed")
-    image_box, data = _fetch(page, _article_picture(page, c, hbox, box))
+    picture = _article_picture(page, c, hbox, box)
+    wide = _columns_picture(rules.PageInk(page), c, box, picture[1] + picture[3],
+                            _front_floor(c, page.seq), page.seq)
+    if wide:
+        image_box, data = _fetch(page, wide, width=SPREAD_WIDTH)
+    else:
+        image_box, data = _fetch(page, picture)
     # ⚠️ Four markers for an article, not two: a news paragraph on the British
     # Order in Council "shutting off German trade" carried "trade" and
     # "orders" and was refused as an advertisement at two.
@@ -1935,8 +2049,26 @@ def clip_article(lccn, date, ed=1, seq=None, log=print):
         raise npc.Refused(f"article: {shape}: {words[:80]!r}")
     if hits:
         verdict = _review(verdict, f"the transcribed article carries {sorted(hits)}")
-    return _result("article", page, meta, date, ed, box, image_box, data,
-                   verdict, page_hits, _curl(words), True)
+    extra = None
+    if wide:
+        # ⚠️ The neighbours are now on show, so they are gated and read like a
+        # spread's: the OCR cannot read display type, and a headline in the
+        # next column would otherwise go out unread. The alt names them.
+        verdict2, page_hits = _verdict("article", lccn, date,
+                                       nameplate.words_in(c["words"], wide), c["words"], True)
+        if not verdict2.postable and verdict.postable:
+            verdict = verdict2
+        others = transcribe.transcribe(data, date[:4], log=log, prompt=transcribe.SPREAD_PROMPT,
+                                       max_chars=SPREAD_MAX_CHARS)
+        others = _drop_furniture(others or "", meta)
+        if not others:
+            raise npc.Refused("the neighbouring headlines could not be transcribed")
+        more = vocabulary_hits(others)
+        if more:
+            verdict = _review(verdict, f"the transcribed headlines carry {sorted(more)}")
+        extra = {"others": _curl(others)}
+    return _result("article", page, meta, date, ed, wide or box, image_box, data,
+                   verdict, page_hits, _curl(words), True, extra)
 
 
 BOX_MARGIN_W = 0.012     # a boxed advertisement's crop: paper beyond its

@@ -254,5 +254,44 @@ class SpreadBlocks(unittest.TestCase):
                          ["Anti- Saloon League Meets", "TROOPS ARRIVED."])
 
 
+def columns(page, box=(110, 140, 300, 90)):
+    c = page.coords()
+    return clips._columns_picture(rules.PageInk(page), c, box, box[1] + box[3], 60, 1)
+
+
+class ColumnsPicture(unittest.TestCase):
+    """His call, 17 December 2026: the story's column with its neighbours
+    kept whole."""
+
+    def test_whole_columns_from_the_dateline_within_the_width_cap(self):
+        x, y, w, h = columns(SpreadPage())
+        self.assertLessEqual(x, SpreadPage.A[0])
+        self.assertGreaterEqual(x + w, SpreadPage.B[1])
+        self.assertLess(x + w, SpreadPage.C[0], "three would pass COLS_MAX_WIDTH")
+        self.assertLessEqual(y, SpreadPage.DATELINE_Y)
+        self.assertGreaterEqual(h, int(clips.COLS_MIN_DEPTH * SpreadPage.image_h) - 20)
+
+    def test_no_neighbour_column_is_no_crop(self):
+        page = SpreadPage(banner=True)
+        page._words = [(100, 140, 1100, 44, "BANNER")] + \
+            [(x, y, 1100, 7, "body") for x, y in ((100, yy) for yy in range(210, 1900, 16))]
+        from PIL import Image, ImageDraw
+        im = Image.new("L", (1400, page.image_h), 215)
+        d = ImageDraw.Draw(im)
+        for wx, wy, ww, wh, _t in page._words:
+            d.rectangle([wx, wy, wx + ww, wy + wh], fill=40)
+        page._im = im
+        self.assertIsNone(columns(page, (100, 140, 1100, 44)))
+
+
+class OthersInAlt(unittest.TestCase):
+    def test_the_neighbouring_headlines_are_named(self):
+        import everygeorgia_post
+        r = {"lane": "article", "words": "Story.", "others": "FIFTY.", "generated": True,
+             "meta": {"title": "The Test.", "city": "Macon"}, "date": "1909-12-06",
+             "url": "https://example/seq-1/"}
+        self.assertIn("Headlines in the clipping: “FIFTY.”", everygeorgia_post.alt_text(r))
+
+
 if __name__ == "__main__":
     unittest.main()

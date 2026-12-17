@@ -605,6 +605,9 @@ def alt_text(r):
         if len(alt) > ALT_MAX:
             alt = alt[:ALT_MAX - 1].rstrip() + "…"
         return alt
+    if r.get("others"):
+        # an article shown with its neighbouring columns (clips._columns_picture)
+        alt += f" Headlines in the clipping: “{r['others']}”"
     if len(alt) > ALT_MAX:
         alt = alt[:ALT_MAX - 2].rstrip() + "…”"
     return alt

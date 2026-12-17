@@ -1909,3 +1909,16 @@ anything else or any number the mail did not carry, recording nothing. The
 `gip` skill in `~/.claude/skills/gip/` runs it from chat. The 29 October mail's
 numbers were seeded by hand from `review.jsonl`. `DecideMail` in
 `test_everygeorgia_post.py` (7); five mutations caught on a scratch copy.
+
+## ✅ Neighbouring columns kept whole, 17 December 2026 (his call, "Build B")
+Five held crops were too tight: a column plus `LOOSE_W` sliced the next column's headlines. He
+chose B over a wider margin, the whole page and (except under a banner) the full-width top of page.
+`clips._columns_picture()` takes the story's column and up to two whole neighbours from the
+dateline row, at least `COLS_MIN_DEPTH` of the page deep. The article lane uses it for the posted
+picture; the headline lane where `_headline_spread()` finds none. A column edge must be clear or
+ruled down the whole crop and crossed by no display line. Under a banner on a front page the spread
+now starts at the masthead. The article lane therefore shows neighbours, so their headlines are
+gated, transcribed (`SPREAD_PROMPT`) and named in the alt (`r["others"]`): one more model call per
+article. Where no neighbour column can be told apart, both lanes crop as before.
+⚠️ `_settle_bottom` can climb a whole page on tightly leaded type; `_columns_picture` ignores a
+lift of more than 8 text heights (Augusta Herald, 13 January 1916).
