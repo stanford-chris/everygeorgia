@@ -30,8 +30,8 @@ to the next, and the rotation continues from the lane that last posted.
 | Lane | Source | From | Text in the alt |
 | --- | --- | --- | --- |
 | nameplate | front page, title order | any date | the band under the masthead, model-transcribed |
-| headline | front page of a daily, title order | 1880 | every headline in the crop, model-transcribed; the crop takes the headline's column and the one beside it (or a banner's span) down to three lines into the story; a headline over a picture is cropped to its printed box and the picture described |
-| article | front page of a daily, title order | 1880 | headline and first paragraph, one column; must carry a dateline or wire credit; the picture runs three lines past the paragraph and ends between lines |
+| headline | front page of a daily, title order | 1880 | every headline in the crop, model-transcribed; the crop takes the headline's column and the one beside it down to three lines into the story, or under a banner every column it spans, starting at the masthead; where that finds no second column, it falls back to the article lane's whole-column crop; a headline over a picture is cropped to its printed box and the picture described |
+| article | front page of a daily, title order | 1880 | headline and first paragraph, model-transcribed, then the headlines of the neighboring columns in the picture; must carry a dateline or wire credit; the picture is the story's column and up to two whole neighbors, from the dateline row down at least 28% of the page; where no neighbor can be told apart, it is the one column, ending between lines at least three lines past the paragraph or just above a nearby heading |
 | ad | search on advertising phrases | 1867 | OCR if legible, else model-transcribed; a boxed ad is cropped to its printed border |
 | market | search on market-report phrases | 1867 | OCR; the whole headed section |
 | classified | search on want-ad phrases | 1867 | OCR; a run of items in one column |
